@@ -1,6 +1,5 @@
 import { globals } from '../configs/globals.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { maskCredentialParams } from './pipeline-trace.js';
 
 const probeObservation = new AsyncLocalStorage();
 
@@ -29,10 +28,7 @@ export function log(level, ...args) {
     }
   });
 
-  // 日志会经 /api/logs 与日志页展示，链接查询串中的凭据类参数在写入前遮罩
-  const maskedArgs = processedArgs.map(arg => (typeof arg === 'string' ? maskUrlCredentialsInText(arg) : arg));
-
-  const message = maskedArgs
+  const message = processedArgs
     .map((arg) => (typeof arg === "object" ? JSON.stringify(arg) : arg))
     .join(" ");
 
@@ -43,13 +39,7 @@ export function log(level, ...args) {
 
   globals.logBuffer.push({ timestamp, level, message });
   if (globals.logBuffer.length > globals.MAX_LOGS) globals.logBuffer.shift();
-  console[level](...maskedArgs);
-}
-
-// 遮蔽文本中 http(s) 链接查询串里的凭据类参数，与接口详情遮罩同口径
-function maskUrlCredentialsInText(text) {
-  if (typeof text !== 'string') return text;
-  return text.replace(/https?:(?:\/\/)?[^\s"\\]+/gi, match => maskCredentialParams(match));
+  console[level](...processedArgs);
 }
 
 // 隐藏敏感信息的辅助函数

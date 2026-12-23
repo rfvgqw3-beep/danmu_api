@@ -6,7 +6,6 @@ import { addAnime, removeEarliestAnime } from '../utils/cache-util.js';
 import { SegmentListResponse } from '../models/dandan-model.js';
 import { titleMatches, getExplicitSeasonNumber, extractSeasonNumberFromAnimeTitle } from '../utils/common-util.js';
 import { generateValidStartDate } from '../utils/time-util.js';
-import { importSourceDanAny } from '../utils/dan-any.js';
 
 const BASE_URL = 'https://www.5dm.dev';
 const SEARCH_CATEGORIES = '-1,4,3,11';
@@ -422,24 +421,7 @@ export default class FiveDmSource extends BaseSource {
         `${config.rest}?line=${config.line}&episode=${config.episode}`,
         headers
       );
-      let comments = null;
-      if (payload && typeof payload === 'object' && (payload.code === undefined || String(payload.code) === '0')) {
-        try {
-          const parsed = await importSourceDanAny('dan_any.adapter.5dm-json', payload, {
-            platformTag: '5dm',
-            extractLikes: false,
-            formatTime: time => String(Number(time.toFixed(3))),
-          });
-          if (parsed !== null) {
-            comments = parsed.filter(item => item.m && item.m !== DANMU_PLACEHOLDER);
-          }
-        } catch (error) {
-          log('warn', `[5dm] dan-any 5dm-json 解析失败，回退内置解析: ${error?.message || error}`);
-        }
-      }
-      if (comments === null) {
-        comments = this.normalizeDanmakuResponse(payload);
-      }
+      const comments = this.normalizeDanmakuResponse(payload);
       log('info', `[5dm] 获取到 ${comments.length} 条弹幕`);
       return comments;
     } catch (error) {

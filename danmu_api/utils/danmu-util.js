@@ -4,7 +4,6 @@ import { log } from './log-util.js'
 import { binResponse, jsonResponse, xmlResponse } from "./http-util.js";
 import { simplized, traditionalized } from './zh-util.js';
 import { convertDanAny } from './dan-any.js';
-import { applyDanmuWatermarks } from './watermark-util.js';
 
 // =====================
 // danmu处理相关函数
@@ -759,43 +758,40 @@ function escapeXmlText(str) {
 }
 
 // 根据格式参数返回弹幕数据
-export async function formatDanmuResponse(danmuData, queryFormat, context = {}) {
+export async function formatDanmuResponse(danmuData, queryFormat) {
   // 确定最终使用的格式：查询参数 > 环境变量 > 默认值
   let format = queryFormat || globals.danmuOutputFormat;
   format = format.toLowerCase();
-  const watermarkedData = applyDanmuWatermarks(danmuData, context);
 
   log("info", `[system] [danmu] [format] Using format: ${format}`);
 
+  // 兼容旧格式转换
   if (format === 'xml') {
     try {
-      const convertedXml = await convertDanAny(watermarkedData, 'xml', globals.envs);
-      const xmlData = convertedXml?.type === 'xml' ? convertedXml.data : convertDanmuToXml(watermarkedData);
+      const xmlData = convertDanmuToXml(danmuData);
       return xmlResponse(xmlData);
     } catch (error) {
       log("error", `[system] [danmu] Failed to convert to XML: ${error.message}`);
-      return jsonResponse(watermarkedData);
+      // 转换失败时回退到 JSON
+      return jsonResponse(danmuData);
     }
-  } else if (format === 'json') return jsonResponse(watermarkedData);
+  } else if (format === 'json') return jsonResponse(danmuData);
 
   let converted;
   try {
-    converted = await convertDanAny(watermarkedData, format, globals.envs);
+    converted = await convertDanAny(danmuData, format, globals.envs);
   } catch (error) {
-    if (format !== 'ass' && format !== 'generic.ass') throw error;
+    if (format !== 'ass') throw error;
     log('error', `[system] [danmu] Failed to convert to ASS: ${error.message}`);
-    return jsonResponse(watermarkedData);
+    return jsonResponse(danmuData);
   }
   if (converted?.type === 'ass') return new Response(converted.data, {
     headers: { 'Content-Type': 'text/x-ssa; charset=utf-8', 'Access-Control-Allow-Origin': '*' }
   });
   if (converted?.type === 'json') return jsonResponse(converted.data);
   if (converted?.type === 'xml') return xmlResponse(converted.data);
-  if (converted?.type === 'text') return new Response(converted.data, {
-    headers: { 'Content-Type': converted.contentType || 'text/plain; charset=utf-8', 'Access-Control-Allow-Origin': '*' }
-  });
   if (converted?.type === 'binary') return binResponse(converted.data, converted.filename);
 
   // 默认返回 JSON
-  return jsonResponse(watermarkedData);
+  return jsonResponse(danmuData);
 }
